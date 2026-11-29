@@ -18,6 +18,10 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+---
+
+## [0.16.0] - 2026-11-29
+
 ### Added
 - **5 New Reversible Windows Health Checks & Tweaks (46 built-in checks / 19 opt-in tweaks total):**
   - `background_apps` (HKCU, no admin, opt-in): disables background execution of Microsoft Store / UWP apps (`GlobalUserDisabled = 1`) without touching Win32 apps like Discord, Steam, or anti-cheats.
