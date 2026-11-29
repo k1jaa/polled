@@ -8,7 +8,7 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## Known Issues & Limitations (Current)
 
 - **Unsigned Windows binaries:** Release executables (`polled.exe`, `polled-gui.exe`) are not yet signed with a commercial code-signing certificate, so Windows Defender SmartScreen may prompt on first run. Every release ships `SHA256SUMS.txt` and builds publicly via GitHub Actions.
-- **Unverified mouse models (`Implemented from docs`):** Only **Pulsar X2 CrazyLight Mini Wireless** (`3710:5406`) and **LAMZU 4K Receiver** (`3554:f510`) have been verified on physical hardware in Polled. Razer, CompX 64B (WLMouse / LAMZU Maya X & Inca / Attack Shark / Vancer / RAWM), Endgame Gear, Finalmouse, VAXEE, Ninjutso, MCHOSE, Incott, Keychron, Logitech HID++ 2.0, and Wave 2 CompX 17B models (VGN, Scyrox V8, ATK/VXE R1, G-Wolves XVI:0, Hitscan Hyperlight) are implemented from open-source protocol documentation and prompt for confirmation before the first write in a session (see [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md)).
+- **Unverified mouse models (`Implemented from docs`):** Only **Pulsar X2 CrazyLight Mini Wireless** (`3710:5406`), **LAMZU 4K Receiver** (`3554:f510`), and **Vancer x Arbiter Studio Akitsu 3395** (`373e:0009` wired & `373e:000a` 8K wireless) have been verified on physical hardware in Polled. Razer, other CompX 64B models (WLMouse / LAMZU Maya X & Inca / Attack Shark / Vancer Akitsu 3950 & Medium 3950 / RAWM), Endgame Gear, Finalmouse, VAXEE, Ninjutso, MCHOSE, Incott, Keychron, Logitech HID++ 2.0, and Wave 2 CompX 17B models (VGN, Scyrox V8, ATK/VXE R1, G-Wolves XVI:0, Hitscan Hyperlight) are implemented from open-source protocol documentation and prompt for confirmation before the first write in a session (see [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md)).
 - **Onboard flash writes:** Most wireless gaming mice persist settings to onboard memory rather than RAM; Polled mitigates flash wear via register diffing, focus debouncing, and a 4-writes / 60-second sliding-window cap.
 - **No silent background auto-updater:** Polled stays offline by default with an on-demand **Check for Updates** button (Settings / `--check-update`), an optional opt-in startup update check, and a user-clicked **Install Update** button that verifies `SHA256SUMS.txt` before swapping portable binaries in place; updates are never downloaded or installed silently without your click.
 - **Minimum window size:** The GUI enforces a minimum viewport of `740×540` px to avoid crowding Bench plots and Profile editors.
@@ -17,6 +17,11 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ---
 
 ## [Unreleased]
+
+### Added
+- **Vancer x Arbiter Studio Akitsu 3395 (Tested on Hardware) & Akitsu 3950 Support (`devices/compx64.rs`):**
+  - Added **Vancer Akitsu 3395** (`373e:0009` wired & `373e:000a` 8K LCD wireless receiver, PAW3395 up to `26,000 DPI`, 5 stages + DPI lock, `500–1000 Hz` wired / `500–8000 Hz` wireless, LOD `1.0/2.0 mm`, debounce `0–15 ms`, Motion Sync / Angle Snap / Ripple, sleep `1–30 min`, live battery %) — **physically verified end-to-end on hardware** (read, write, read-back, and restore across all fields).
+  - Added **Vancer Akitsu 3950** (`373e:0038` wired & `373e:0039` 8K wireless, `30,000 DPI`, LOD `0.7/1.0/2.0 mm`) from Arbiter Studio's official Web HUB device table, plus accurate per-model LOD options, sleep bounds (`60–1800 s`), and `supports_xy_dpi = false` across all Akitsu models.
 
 ---
 

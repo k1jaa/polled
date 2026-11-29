@@ -10,7 +10,8 @@
 //!   Beast Miao, Beast G, Sword X, Strider, Huan, Ying, 1K Receiver
 //! - **LAMZU Aurora / 8K Gen** (`0x373E` / `0x37B0`): Maya X, Inca 8K, Paro Aurora, Aurora 1K/8K Receivers
 //! - **Attack Shark** (`0x373E`): R5 Ultra, R6, R8
-//! - **Vancer x Arbiter Studio** (`0x373E`): Akitsu Medium 3950
+//! - **Vancer x Arbiter Studio** (`0x373E`): Akitsu 3395 (`0009`/`000A`), Akitsu 3950 (`0038`/`0039`),
+//!   Akitsu Medium 3950 (`0066`/`0067`)
 //! - **RAWM** (`0x373E`): Leviathan V4 GT
 //! - **CRDRAKO** (`0x373E`): KO-ONE
 //! - **LunaFury** (`0x373E`): LUNA33, TYPE33
@@ -93,6 +94,7 @@ const RATES_1K: &[u16] = &[125, 250, 500, 1000];
 const RATES_8K: &[u16] = &[500, 1000, 2000, 4000, 8000];
 const RATES_8K_FULL: &[u16] = &[125, 250, 500, 1000, 2000, 4000, 8000];
 const RATES_VANCER_WIRED: &[u16] = &[500, 1000];
+const LOD_1_2: &[LiftOffDistance] = &[LiftOffDistance::Mm10, LiftOffDistance::Mm20];
 
 const POLLING_TABLE: &[(u8, u16)] = &[
     (0x08, 125),
@@ -115,8 +117,13 @@ pub struct Compx64ProductSpec {
     pub max_dpi: u16,
     pub max_dpi_stages: u8,
     pub polling_rates: &'static [u16],
+    pub lod_options: &'static [LiftOffDistance],
+    pub supports_xy_dpi: bool,
+    pub sleep_min_secs: u16,
+    pub sleep_max_secs: u16,
     pub mouse_target: u8,
     pub shared_receiver: bool,
+    pub support_tier: SupportTier,
 }
 
 const fn wl(
@@ -134,8 +141,13 @@ const fn wl(
         max_dpi: 30_000,
         max_dpi_stages: 6,
         polling_rates: rates,
+        lod_options: &LiftOffDistance::ALL,
+        supports_xy_dpi: true,
+        sleep_min_secs: if wireless { 10 } else { 0 },
+        sleep_max_secs: if wireless { 3600 } else { 0 },
         mouse_target: TARGET_MOUSE,
         shared_receiver: pid == 0xA882,
+        support_tier: SupportTier::ImplementedFromDocs,
     }
 }
 
@@ -159,8 +171,42 @@ const fn lamzu_shared(
         max_dpi,
         max_dpi_stages,
         polling_rates,
+        lod_options: &LiftOffDistance::ALL,
+        supports_xy_dpi: true,
+        sleep_min_secs: if wireless { 10 } else { 0 },
+        sleep_max_secs: if wireless { 3600 } else { 0 },
         mouse_target,
         shared_receiver: false,
+        support_tier: SupportTier::ImplementedFromDocs,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+const fn vancer_akitsu(
+    pid: u16,
+    model: &'static str,
+    wireless: bool,
+    max_dpi: u16,
+    polling_rates: &'static [u16],
+    lod_options: &'static [LiftOffDistance],
+    support_tier: SupportTier,
+) -> Compx64ProductSpec {
+    Compx64ProductSpec {
+        vid: LAMZU_COMPX_VID,
+        pid,
+        brand: "Vancer",
+        model,
+        wireless,
+        max_dpi,
+        max_dpi_stages: 5,
+        polling_rates,
+        lod_options,
+        supports_xy_dpi: false,
+        sleep_min_secs: if wireless { 60 } else { 0 },
+        sleep_max_secs: if wireless { 1800 } else { 0 },
+        mouse_target: TARGET_MOUSE,
+        shared_receiver: false,
+        support_tier,
     }
 }
 
@@ -180,8 +226,13 @@ const fn lamzu_inca(
         max_dpi: 30_000,
         max_dpi_stages: 6,
         polling_rates,
+        lod_options: &LiftOffDistance::ALL,
+        supports_xy_dpi: true,
+        sleep_min_secs: if wireless { 10 } else { 0 },
+        sleep_max_secs: if wireless { 3600 } else { 0 },
         mouse_target: TARGET_MOUSE,
         shared_receiver,
+        support_tier: SupportTier::ImplementedFromDocs,
     }
 }
 
@@ -301,25 +352,59 @@ pub const COMPX64_PRODUCTS: &[Compx64ProductSpec] = &[
         RATES_8K_FULL,
         TARGET_MOUSE,
     ),
-    lamzu_shared(
+    vancer_akitsu(
+        0x0009,
+        "Akitsu 3395 (Wired)",
+        false,
+        26_000,
+        RATES_VANCER_WIRED,
+        LOD_1_2,
+        SupportTier::TestedOnHardware,
+    ),
+    vancer_akitsu(
+        0x000A,
+        "Akitsu 3395",
+        true,
+        26_000,
+        RATES_8K,
+        LOD_1_2,
+        SupportTier::TestedOnHardware,
+    ),
+    vancer_akitsu(
+        0x0038,
+        "Akitsu 3950 (Wired)",
+        false,
+        30_000,
+        RATES_VANCER_WIRED,
+        &LiftOffDistance::ALL,
+        SupportTier::ImplementedFromDocs,
+    ),
+    vancer_akitsu(
+        0x0039,
+        "Akitsu 3950",
+        true,
+        30_000,
+        RATES_8K,
+        &LiftOffDistance::ALL,
+        SupportTier::ImplementedFromDocs,
+    ),
+    vancer_akitsu(
         0x0066,
-        "Vancer",
         "Akitsu Medium 3950 (Wired)",
         false,
         30_000,
-        5,
         RATES_VANCER_WIRED,
-        TARGET_MOUSE,
+        &LiftOffDistance::ALL,
+        SupportTier::ImplementedFromDocs,
     ),
-    lamzu_shared(
+    vancer_akitsu(
         0x0067,
-        "Vancer",
         "Akitsu Medium 3950",
         true,
         30_000,
-        5,
         RATES_8K,
-        TARGET_MOUSE,
+        &LiftOffDistance::ALL,
+        SupportTier::ImplementedFromDocs,
     ),
     lamzu_shared(
         0x0098,
@@ -666,7 +751,7 @@ impl MouseDevice for Compx64Device {
             } else {
                 "Wired USB (CompX 64B)".to_string()
             },
-            support_tier: SupportTier::ImplementedFromDocs,
+            support_tier: self.spec.support_tier,
         }
     }
 
@@ -675,9 +760,9 @@ impl MouseDevice for Compx64Device {
             dpi_min: DPI_STEP,
             dpi_max: self.spec.max_dpi,
             dpi_step: DPI_STEP,
-            supports_xy_dpi: true,
+            supports_xy_dpi: self.spec.supports_xy_dpi,
             polling_rates_hz: self.spec.polling_rates.to_vec(),
-            lod_options: LiftOffDistance::ALL.to_vec(),
+            lod_options: self.spec.lod_options.to_vec(),
             supports_debounce: true,
             debounce_min_ms: 0,
             debounce_max_ms: DEBOUNCE_MAX_MS,
@@ -685,8 +770,8 @@ impl MouseDevice for Compx64Device {
             supports_angle_snapping: true,
             supports_ripple_control: true,
             supports_sleep_timeout: self.spec.wireless,
-            sleep_timeout_min_secs: if self.spec.wireless { 10 } else { 0 },
-            sleep_timeout_max_secs: if self.spec.wireless { 3600 } else { 0 },
+            sleep_timeout_min_secs: self.spec.sleep_min_secs,
+            sleep_timeout_max_secs: self.spec.sleep_max_secs,
             dpi_stage_count: 0,
             supports_dpi_lock: self.spec.max_dpi_stages > 1,
             supports_glass_mode: false,
@@ -900,12 +985,14 @@ impl MouseDevice for Compx64Device {
                     stages[active_idx] = target_stage;
                 }
 
-                let _ = self.write_profile_cmd(
-                    PAGE_PROFILE,
-                    CMD_WRITE_SEPARATE_AXES,
-                    profile,
-                    &[u8::from(target_x != target_y)],
-                );
+                if self.spec.supports_xy_dpi {
+                    let _ = self.write_profile_cmd(
+                        PAGE_PROFILE,
+                        CMD_WRITE_SEPARATE_AXES,
+                        profile,
+                        &[u8::from(target_x != target_y)],
+                    );
+                }
 
                 let mut payload = Vec::with_capacity(1 + stages.len() * 4);
                 payload.push(stages.len() as u8);
@@ -1135,6 +1222,26 @@ mod tests {
                 .unwrap()
                 .brand,
             "Attack Shark"
+        );
+        let akitsu_3395_wired = lookup_compx64_product(LAMZU_COMPX_VID, 0x0009).unwrap();
+        assert_eq!(akitsu_3395_wired.brand, "Vancer");
+        assert_eq!(akitsu_3395_wired.max_dpi, 26_000);
+        assert_eq!(akitsu_3395_wired.lod_options, LOD_1_2);
+        assert!(!akitsu_3395_wired.supports_xy_dpi);
+        assert_eq!(
+            akitsu_3395_wired.support_tier,
+            SupportTier::TestedOnHardware
+        );
+        let akitsu_3395_8k = lookup_compx64_product(LAMZU_COMPX_VID, 0x000A).unwrap();
+        assert!(akitsu_3395_8k.wireless);
+        assert_eq!(akitsu_3395_8k.sleep_min_secs, 60);
+        assert_eq!(akitsu_3395_8k.sleep_max_secs, 1800);
+        assert_eq!(akitsu_3395_8k.support_tier, SupportTier::TestedOnHardware);
+        assert_eq!(
+            lookup_compx64_product(LAMZU_COMPX_VID, 0x0039)
+                .unwrap()
+                .max_dpi,
+            30_000
         );
     }
 }
