@@ -6,11 +6,15 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 use crate::error::{PolledError, Result};
+use crate::win::network::{
+    inspect_nic_latency_flags_from_values, is_nic_flag_value_enabled, is_nic_power_saving_key,
+};
 use crate::win::{
     AccessibilityKind, AudioEndpointInfo, AudioFlow, DisplayModeInfo, DisplayResolutionMode,
-    KeyboardRepeatParams, MouseAccelParams, NetworkAdapterInfo, NetworkAdapterKind, PciMsiCategory,
-    PciMsiDevice, PowerSchemeInfo, PowerValueIndex, ProcessSample, RegHive, SystemEnv,
-    TimerResolutionSample, UsbControllerInfo, UsbMouseTopology, UsbPowerDevice, WindowsVersion,
+    KeyboardRepeatParams, MouseAccelParams, NetworkAdapterInfo, NetworkAdapterKind, NicRegValue,
+    PciMsiCategory, PciMsiDevice, PowerSchemeInfo, PowerValueIndex, ProcessSample, RegHive,
+    SystemEnv, TimerResolutionSample, UsbControllerInfo, UsbMouseTopology, UsbPowerDevice,
+    WindowsVersion,
 };
 
 #[derive(Debug, Clone)]
@@ -127,6 +131,7 @@ impl Default for MockState {
             usb_controllers: vec![UsbControllerInfo {
                 name: "USB xHCI Compliant Host Controller".to_string(),
                 msi_supported: Some(true),
+                msi_reg_path: r"SYSTEM\CurrentControlSet\Enum\PCI\VEN_8086&DEV_XHCI\0000\Device Parameters\Interrupt Management\MessageSignaledInterruptProperties".to_string(),
             }],
             pci_msi_devices: vec![
                 PciMsiDevice {
@@ -189,6 +194,8 @@ impl Default for MockState {
                 dns_servers: vec!["1.1.1.1".to_string(), "1.0.0.1".to_string()],
                 latency_flags: Vec::new(),
                 nagle_disabled: false,
+                driver_reg_path: r"SYSTEM\CurrentControlSet\Control\Class\{4d36e972-e325-11ce-bfc1-08002be10318}\0001".to_string(),
+                power_flag_entries: Vec::new(),
             }],
             require_elevation_for_power_writes: false,
         }
@@ -548,11 +555,53 @@ impl SystemEnv for MockEnv {
     }
 
     fn list_usb_power_devices(&self) -> Result<Vec<UsbPowerDevice>> {
-        Ok(self.state.lock().unwrap().usb_power_devices.clone())
+        let s = self.state.lock().unwrap();
+        let out = s
+            .usb_power_devices
+            .iter()
+            .cloned()
+            .map(|mut d| {
+                if !d.active_reg_flags.is_empty() {
+                    let mut live_flags = Vec::new();
+                    for (subkey, val_name) in &d.active_reg_flags {
+                        match s.registry.get(&Self::key(RegHive::Hklm, subkey, val_name)) {
+                            Some(MockRegValue::Dword(v)) if *v != 0 => {
+                                live_flags.push((subkey.clone(), val_name.clone()));
+                            }
+                            None if d.power_saving_enabled => {
+                                live_flags.push((subkey.clone(), val_name.clone()));
+                            }
+                            _ => {}
+                        }
+                    }
+                    d.power_saving_enabled = !live_flags.is_empty();
+                    d.active_reg_flags = live_flags;
+                }
+                d
+            })
+            .collect();
+        Ok(out)
     }
 
     fn list_usb_controllers(&self) -> Result<Vec<UsbControllerInfo>> {
-        Ok(self.state.lock().unwrap().usb_controllers.clone())
+        let s = self.state.lock().unwrap();
+        let out = s
+            .usb_controllers
+            .iter()
+            .cloned()
+            .map(|mut c| {
+                if !c.msi_reg_path.is_empty() {
+                    if let Some(MockRegValue::Dword(v)) =
+                        s.registry
+                            .get(&Self::key(RegHive::Hklm, &c.msi_reg_path, "MSISupported"))
+                    {
+                        c.msi_supported = Some(*v != 0);
+                    }
+                }
+                c
+            })
+            .collect();
+        Ok(out)
     }
 
     fn list_pci_msi_devices(&self) -> Result<Vec<PciMsiDevice>> {
@@ -692,7 +741,61 @@ impl SystemEnv for MockEnv {
     }
 
     fn list_network_adapters(&self) -> Result<Vec<NetworkAdapterInfo>> {
-        Ok(self.state.lock().unwrap().network_adapters.clone())
+        let s = self.state.lock().unwrap();
+        let out = s
+            .network_adapters
+            .iter()
+            .cloned()
+            .map(|mut a| {
+                if !a.driver_reg_path.is_empty() && !a.power_flag_entries.is_empty() {
+                    let had_int_mod = a
+                        .latency_flags
+                        .iter()
+                        .any(|f| f.eq_ignore_ascii_case("Interrupt Moderation"));
+                    let mut live_entries: Vec<(String, NicRegValue)> = Vec::new();
+                    let mut pairs: Vec<(String, String)> = Vec::new();
+
+                    for (name, default_val) in &a.power_flag_entries {
+                        if !is_nic_power_saving_key(name) {
+                            continue;
+                        }
+                        let current = match s.registry.get(&Self::key(
+                            RegHive::Hklm,
+                            &a.driver_reg_path,
+                            name,
+                        )) {
+                            Some(MockRegValue::String(v)) => Some(NicRegValue::String(v.clone())),
+                            Some(MockRegValue::Dword(v)) => Some(NicRegValue::Dword(*v)),
+                            Some(MockRegValue::Binary(_)) => None,
+                            None => Some(default_val.clone()),
+                        };
+                        if let Some(val) = current {
+                            let as_str = match &val {
+                                NicRegValue::String(v) => v.clone(),
+                                NicRegValue::Dword(v) => v.to_string(),
+                            };
+                            if is_nic_flag_value_enabled(&as_str) {
+                                live_entries.push((name.clone(), val));
+                                pairs.push((name.clone(), as_str));
+                            }
+                        }
+                    }
+
+                    let borrowed: Vec<(&str, &str)> = pairs
+                        .iter()
+                        .map(|(k, v)| (k.as_str(), v.as_str()))
+                        .collect();
+                    let mut flags = inspect_nic_latency_flags_from_values(&borrowed);
+                    if had_int_mod {
+                        flags.push("Interrupt Moderation".to_string());
+                    }
+                    a.power_flag_entries = live_entries;
+                    a.latency_flags = flags;
+                }
+                a
+            })
+            .collect();
+        Ok(out)
     }
 }
 

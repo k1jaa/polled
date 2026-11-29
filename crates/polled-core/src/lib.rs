@@ -81,6 +81,6 @@ pub use update::{
 pub use win::{
     duck_app_audio_sessions, restore_app_audio_sessions, AudioEndpointInfo, AudioFlow,
     AudioLatencyBenchmark, DisplayModeInfo, DisplayResolutionMode, NetworkAdapterInfo,
-    NetworkAdapterKind, NetworkJitterBenchmark, PciMsiCategory, PciMsiDevice, PingHopStats,
-    SavedAppAudioVolume,
+    NetworkAdapterKind, NetworkJitterBenchmark, NicRegValue, PciMsiCategory, PciMsiDevice,
+    PingHopStats, SavedAppAudioVolume,
 };

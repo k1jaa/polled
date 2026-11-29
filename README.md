@@ -13,7 +13,7 @@ Pure Rust (~3 MB idle tray RAM with zero GPU/OpenGL memory while minimized, no E
 
 Polled is split into four clean workspaces:
 
-- **Health** — Audits 41 Windows input, USB/MSI interrupt, audio, and network latency settings, plus 13 opt-in reversible low-latency tweaks (CPU core parking, power throttling, keyboard repeat, PCI GPU/Audio MSI mode, etc.) and custom tweaks. One-click **Undo** / **Undo All** restores your exact original values.
+- **Health** — Audits 46 Windows input, USB/MSI interrupt, audio, and network latency settings, plus 19 opt-in reversible low-latency tweaks (NIC power saving, USB xHCI & PCI GPU/Audio MSI mode, MMCSS network throttling, background UWP apps, window animations, Windows Update driver exclusion, CPU core parking, power throttling, keyboard repeat, etc.) and custom tweaks. One-click **Undo** / **Undo All** restores your exact original values.
 - **Profiles** — 1-click installed game discovery (Steam, Riot, Epic, Battle.net, Ubisoft, EA App) that automatically switches mouse settings (DPI, X/Y DPI, stage lock, polling rate, LOD, debounce, sensor toggles, sleep, low-battery polling guard), keyboard onboard slots and per-game presets (polling rate, actuation, Rapid Trigger, SOCD, debounce), temporary per-game display resolution/Hz, Windows power plan, default audio/mic devices (with pinned Headphones ↔ Speakers cycling & global mic-mute hotkey), mic gain lock, background app mixer ducking, and quiet notifications when a game launches.
 - **Keyboard** — Dedicated multi-brand keyboard hub. Hardware-tested deep control for **Wooting** (interactive 60%/80HE/ISO keymap, live analog depth bars, `A <-> D` counter-strafe timing, per-key actuation, Rapid Trigger, SOCD/AKC, RAM-only profile switching) plus open-source support for **9 additional keyboard ecosystems**.
 - **Bench** — Live 1K–8K mouse polling & dropout analyzer, OS scheduler & per-core DPC/IRQ spike monitor (user-mode Mini LatencyMon), raw-input click reaction test, DPI/CPI calibrator, click bounce & scroll encoder tester, passive match watchdog, USB hub topology, silent WASAPI audio latency, dual-hop ping jitter, persistent history, and shareable **Rig Scorecard PNG** exports.
@@ -50,7 +50,7 @@ See [**docs/COMPATIBILITY.md**](docs/COMPATIBILITY.md) for exact VID:PIDs, per-d
 Every flag also supports `--json`:
 
 ```powershell
-.\polled.exe --scan                 # Audit all 41 Windows input/audio/network checks
+.\polled.exe --scan                 # Audit all 46 Windows input/audio/network checks
 .\polled.exe --detect               # Read-only connected mouse detection & settings
 .\polled.exe --keyboards            # Read-only multi-brand keyboard detection
 .\polled.exe --wooting              # Detailed Wooting telemetry snapshot

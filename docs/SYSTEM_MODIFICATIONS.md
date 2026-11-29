@@ -7,9 +7,9 @@ Every mutable fix, optional tweak, and user-defined custom tweak records its **e
 
 ---
 
-## 1. Built-In Health Checks & Optional Tweaks (41 Total)
+## 1. Built-In Health Checks & Optional Tweaks (46 Total)
 
-### 1.1 Core Mouse & Cursor Input
+### 1.1 Core Mouse, Keyboard & Cursor Input
 
 | Check ID | Mode | Exact Windows Target | Value Written on Fix | Admin / Restart | Rollback Behavior |
 | --- | --- | --- | --- | --- | --- |
@@ -18,14 +18,15 @@ Every mutable fix, optional tweak, and user-defined custom tweak records its **e
 | `custom_accel_curves` | Fixable | `HKCU\Control Panel\Mouse\SmoothMouseXCurve` & `SmoothMouseYCurve` (`REG_BINARY`, 40 B each) | Official Windows 10/11 default 40-byte X & Y curves | No admin / **Sign-out** | Restores base64-captured binary values (or deletes value if absent) |
 | `cursor_sanity` | Fixable | `HKCU\Control Panel\Mouse\MouseTrails` & `SnapToDefaultButton` (`REG_SZ`) | `"0"` for both | No admin / Immediate | Restores captured strings (or deletes value if absent) |
 | `mouse_data_queue_size` | Fixable | `HKLM\SYSTEM\CurrentControlSet\Services\mouclass\Parameters\MouseDataQueueSize` (`REG_DWORD`) | `100` (only offered when `< 32` is detected) | **UAC (Admin)** / **Reboot** | Restores captured `REG_DWORD` (or deletes value if absent) |
+| `keyboard_data_queue_size` | Fixable | `HKLM\SYSTEM\CurrentControlSet\Services\kbdclass\Parameters\KeyboardDataQueueSize` (`REG_DWORD`) | `100` (only offered when `< 50` is detected — protects 4K/8K HE keyboards) | **UAC (Admin)** / **Reboot** | Restores captured `REG_DWORD` (or deletes value if absent) |
 
 ### 1.2 USB, PCIe & Power Delivery
 
 | Check ID | Mode | Exact Windows Target | Value Written on Fix | Admin / Restart | Rollback Behavior |
 | --- | --- | --- | --- | --- | --- |
 | `usb_selective_suspend` | Fixable | `powrprof.dll` active scheme → Subgroup `2a737441-1930-4402-8d77-b2bebba308a3` → Setting `48e6b7a6-50f5-4782-a5d4-53bb8f07e226` | AC index = `0` (Disabled); DC/battery left untouched | **UAC (Admin)** / Immediate | Restores captured AC & DC power indices on saved scheme GUID |
-| `usb_power_management` | **Report-Only** | Reads `HKLM\SYSTEM\CurrentControlSet\Enum\USB\VID_...` & `ROOT_HUB20/30` (`EnhancedPowerManagementEnabled`, `SelectiveSuspendEnabled`, `AllowIdleIrpInD3`, `WDF\IdleInWorkingState`) | *None (never modifies)* | No admin | N/A |
-| `usb_xhci_msi` | **Report-Only** | Reads `HKLM\SYSTEM\CurrentControlSet\Enum\PCI\...\Device Parameters\Interrupt Management\MessageSignaledInterruptProperties\MSISupported` where `Service == USBXHCI` | *None (never modifies)* | No admin | N/A |
+| `usb_power_management` | Fixable | `HKLM\SYSTEM\CurrentControlSet\Enum\USB\VID_...` & `ROOT_HUB20/30` (`EnhancedPowerManagementEnabled`, `SelectiveSuspendEnabled`, `AllowIdleIrpInD3`, `WDF\IdleInWorkingState`) | `0` (only clears existing non-zero flags on connected mice/dongles and USB Root Hubs; never creates keys on clean devices) | **UAC (Admin)** / **Reboot** | Restores exact captured DWORD values per `(subkey, value_name)` (`usb_power_flags` snapshot) |
+| `usb_xhci_msi` | **Optional Tweak** | `HKLM\SYSTEM\CurrentControlSet\Enum\PCI\...\Device Parameters\Interrupt Management\MessageSignaledInterruptProperties\MSISupported` (`REG_DWORD`) where `Service == USBXHCI` | `1` (only on xHCI controllers currently reporting `MSISupported == 0`; already-MSI or unset entries untouched) | **UAC (Admin)** / **Reboot** | Restores exact captured `MSISupported` DWORD (or deletes if absent) per controller (`pci_msi_mode` snapshot) |
 | `pci_gpu_audio_msi` | **Optional Tweak** | `HKLM\SYSTEM\CurrentControlSet\Enum\PCI\...\Device Parameters\Interrupt Management\MessageSignaledInterruptProperties\MSISupported` (`REG_DWORD`) for PCI GPUs & HD Audio controllers explicitly set to `0` | `1` (only on devices currently reporting `MSISupported == 0`; devices already on MSI or without the key are untouched) | **UAC (Admin)** / **Reboot** | Restores exact captured `MSISupported` DWORD (or deletes if absent) per device path (`pci_msi_mode` snapshot) |
 | `usb_topology` | **Report-Only** | Walks live Windows PnP USB device tree via `cfgmgr32.dll` (`CM_Get_Device_ID_ListW`, `CM_Get_Parent`, `CM_Get_Child`, `CM_Get_Sibling`) + `hidapi` to map connected mice/dongles to their exact USB port, hub, PCI xHCI controller, and sibling cameras/USB audio DACs/storage | *None (never modifies)* | No admin | N/A |
 | `pcie_aspm` | Fixable | `powrprof.dll` active scheme → Subgroup `501a4d13-42af-4429-9fd1-a8218c268e20` → Setting `ee12f906-d277-404b-b6da-e5fa1a576df5` | AC index = `0` (Off); DC/battery left untouched | **UAC (Admin)** / Immediate | Restores captured AC & DC power indices on saved scheme GUID |
@@ -45,7 +46,7 @@ Every mutable fix, optional tweak, and user-defined custom tweak records its **e
 | Check ID | Mode | Exact Windows Target | Value Written on Fix | Admin / Restart | Rollback Behavior |
 | --- | --- | --- | --- | --- | --- |
 | `network_connection` | **Report-Only** | Queries active adapters via `iphlpapi.dll` `GetAdaptersAddresses` (Ethernet vs Wi-Fi, negotiated link speed, IPv4 gateway) | *None (read-only inspection)* | No admin | N/A |
-| `network_nic_power` | **Report-Only** | Reads active NIC driver class registry under `HKLM\SYSTEM\CurrentControlSet\Control\Class\{4d36e972-e325-11ce-bfc1-08002be10318}\00xx` for `*EEE`, `EEELinkAdvertisement`, `EnableGreenEthernet`, `GigaLite`, `PowerSavingMode`, `*SelectiveSuspend`, `*InterruptModeration` | *None (Polled never drops/restarts active NICs)* | No admin | N/A |
+| `network_nic_power` | **Optional Tweak** | Active primary NIC driver class key under `HKLM\SYSTEM\CurrentControlSet\Control\Class\{4d36e972-e325-11ce-bfc1-08002be10318}\00xx` (`*EEE`, `EEE`, `EEELinkAdvertisement`, `AdvancedEEE`, `EnableGreenEthernet`, `GigaLite`, `PowerSavingMode`, `AutoPowerSaveModeEnabled`, `UltraLowPowerMode`, `*SelectiveSuspend`, `EnablePME`, `NicPowerSaving`; `*InterruptModeration` is reported read-only) | `"0"` (`REG_SZ`) or `0` (`REG_DWORD`, preserving exact driver property type) on active power-saving flags only — **never restarts the live adapter** | **UAC (Admin)** / **Reboot** | Restores exact captured string/DWORD values per property name (`nic_power_flags` snapshot) |
 | `network_dns` | **Report-Only** | Reads configured IPv4 DNS servers via `GetAdaptersAddresses` | *None (read-only inspection)* | No admin | N/A |
 
 ### 1.5 Timing, Display & Presentation
@@ -59,22 +60,26 @@ Every mutable fix, optional tweak, and user-defined custom tweak records its **e
 | `game_bar_capture` | Fixable | `HKCU\Software\Microsoft\Windows\CurrentVersion\GameDVR\AppCaptureEnabled` & `HKCU\System\GameConfigStore\GameDVR_Enabled` (`REG_DWORD`) | `0` for both (does **not** touch Fullscreen Optimizations) | No admin / Immediate | Restores both captured `REG_DWORD` values (or deletes if absent) |
 | `vbs_memory_integrity` | **Report-Only** | Reads `HKLM\SYSTEM\CurrentControlSet\Control\DeviceGuard\EnableVirtualizationBasedSecurity` & `...\Scenarios\HypervisorEnforcedCodeIntegrity\Enabled` | *None (Polled never weakens OS security)* | No admin | N/A |
 
-### 1.6 Optional Reversible Low-Latency Tweaks (Opt-In Only, 13 Total)
+### 1.6 Optional Reversible Low-Latency Tweaks (Opt-In Only, 19 Total)
 
-Optional tweaks (plus `pci_gpu_audio_msi` listed in Section 1.2 above) are **never** applied by **Fix Safe Issues** and always show an explicit confirmation warning before applying.
+Optional tweaks (plus `usb_xhci_msi` and `pci_gpu_audio_msi` in Section 1.2 and `network_nic_power` in Section 1.4 above) are **never** applied by **Fix Safe Issues** and always show an explicit confirmation warning before applying.
 
 | Check ID | Mode | Exact Windows Target | Value Written on Apply | Admin / Restart | Rollback Behavior |
 | --- | --- | --- | --- | --- | --- |
 | `keyboard_repeat` | Optional Tweak | Win32 `SystemParametersInfoW(SPI_SETKEYBOARDDELAY)` & `SPI_SETKEYBOARDSPEED` | `delay = 0` (~250 ms), `speed = 31` (~30 Hz) | No admin / Immediate | Restores captured `(delay, speed)` |
 | `transparency_effects` | Optional Tweak | `HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize\EnableTransparency` (`REG_DWORD`) | `0` (disables Mica/Acrylic DWM blur) | No admin / Immediate | Restores captured `REG_DWORD` (or deletes if absent) |
+| `desktop_animations` | Optional Tweak | `HKCU\Control Panel\Desktop\WindowMetrics\MinAnimate` & `HKCU\Control Panel\Desktop\MenuShowDelay` (`REG_SZ`) | `"0"` for both (disables window minimize/maximize animations & 400 ms menu delay) | No admin / **Sign-out** | Restores both captured strings (or deletes if absent; `desktop_animations` snapshot) |
+| `background_apps` | Optional Tweak | `HKCU\Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications\GlobalUserDisabled` (`REG_DWORD`) | `1` (disables background UWP / Microsoft Store app wakeups; Win32 apps unaffected) | No admin / Immediate | Restores captured `REG_DWORD` (or deletes if absent) |
 | `cpu_core_parking` | Optional Tweak | `powrprof.dll` active scheme → Subgroup `54533251-82be-4824-96c1-47b60b740d00` → Setting `0cc5b647-c1df-4637-891a-dec35c318583` (`CPMINCORES`) | AC index = `100` (%); DC/battery left untouched | **UAC (Admin)** / Immediate | Restores captured AC & DC power indices on saved scheme GUID |
 | `power_throttling` | Optional Tweak | `HKLM\SYSTEM\CurrentControlSet\Control\Power\PowerThrottling\PowerThrottlingOff` (`REG_DWORD`) | `1` (disables EcoQoS background throttling) | **UAC (Admin)** / **Reboot** | Restores captured `REG_DWORD` (or deletes if absent) |
 | `fast_startup` | Optional Tweak | `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Power\HiberbootEnabled` (`REG_DWORD`) | `0` (clean kernel boot on Shutdown; Sleep untouched) | **UAC (Admin)** / Next Shutdown | Restores captured `REG_DWORD` (or deletes if absent) |
 | `delivery_optimization` | Optional Tweak | `HKLM\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization\DODownloadMode` (`REG_DWORD`) | `0` (HTTP-only; disables P2P update seeding) | **UAC (Admin)** / Immediate | Restores captured `REG_DWORD` (or deletes if absent) |
+| `wu_driver_updates` | Optional Tweak | `HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\ExcludeWUDriversInQualityUpdate` (`REG_DWORD`) | `1` (excludes third-party driver packages from Windows quality updates; OS security updates stay enabled) | **UAC (Admin)** / Immediate | Restores captured `REG_DWORD` (or deletes if absent) |
 | `network_nagle` | Optional Tweak | `HKLM\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\{primary_guid}` (`TcpAckFrequency`, `TCPNoDelay`) | `1` for both (TCP games/MMOs; UDP unchanged) | **UAC (Admin)** / **Reboot** | Restores both captured `REG_DWORD` values on saved interface GUID |
+| `network_throttling` | Optional Tweak | `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\NetworkThrottlingIndex` (`REG_DWORD`) | `0xFFFFFFFF` (disables 10 packets/ms multimedia network throttling cap) | **UAC (Admin)** / **Reboot** | Restores captured `REG_DWORD` (or deletes if absent) |
 | `hags` | Optional Tweak | `HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers\HwSchMode` (`REG_DWORD`) | `2` (Enables Hardware-Accelerated GPU Scheduling) | **UAC (Admin)** / **Reboot** | Restores captured `REG_DWORD` (e.g. `1` or deletes if absent) |
 | `mpo_toggle` | Optional Tweak | `HKLM\SOFTWARE\Microsoft\Windows\Dwm\OverlayTestMode` (`REG_DWORD`) | `5` (Troubleshooting override disabling Multi-Plane Overlay) | **UAC (Admin)** / **Reboot** | Restores captured `REG_DWORD` (deletes value to re-enable MPO) |
-| `mmcss_gaming` | Optional Tweak | `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile` (`SystemResponsiveness`, `NetworkThrottlingIndex`) & `...\Tasks\Games` (`GPU Priority`, `Priority`, `Scheduling Category`, `SFIO Priority`) | `SystemResponsiveness=10`, `NetworkThrottlingIndex=0xFFFFFFFF`, `GPU Priority=8`, `Priority=6`, `Scheduling Category="High"`, `SFIO Priority="High"` | **UAC (Admin)** / **Reboot** | Restores all 6 values to exact captured state (or deletes any previously absent value) |
+| `mmcss_gaming` | Optional Tweak | `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\SystemResponsiveness` & `...\Tasks\Games` (`GPU Priority`, `Priority`, `Scheduling Category`, `SFIO Priority`) | `SystemResponsiveness=10`, `GPU Priority=8`, `Priority=6`, `Scheduling Category="High"`, `SFIO Priority="High"` | **UAC (Admin)** / **Reboot** | Restores all 5 values to exact captured state (plus `NetworkThrottlingIndex` for legacy pre-split snapshots) |
 | `win32_priority_separation` | Optional Tweak | `HKLM\SYSTEM\CurrentControlSet\Control\PriorityControl\Win32PrioritySeparation` (`REG_DWORD`) | `0x26` (38 decimal — Short, Variable, 3:1 High foreground boost) | **UAC (Admin)** / Immediate | Restores captured `REG_DWORD` (or deletes value if absent) |
 | `global_timer_requests` | Optional Tweak | `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\kernel\GlobalTimerResolutionRequests` (`REG_DWORD`) | `1` | **UAC (Admin)** / **Reboot** | Restores captured `REG_DWORD` (or deletes value if absent) |
 

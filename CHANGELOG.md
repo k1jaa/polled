@@ -18,6 +18,20 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- **5 New Reversible Windows Health Checks & Tweaks (46 built-in checks / 19 opt-in tweaks total):**
+  - `background_apps` (HKCU, no admin, opt-in): disables background execution of Microsoft Store / UWP apps (`GlobalUserDisabled = 1`) without touching Win32 apps like Discord, Steam, or anti-cheats.
+  - `desktop_animations` (HKCU, no admin, sign-out, opt-in): disables DWM minimize/maximize animations (`MinAnimate = "0"`) and the 400 ms menu open delay (`MenuShowDelay = "0"`) for faster alt-tab transitions.
+  - `network_throttling` (HKLM, UAC, reboot, opt-in): standalone reversible toggle for `NetworkThrottlingIndex = 0xFFFFFFFF`, cleanly decoupled from `mmcss_gaming` (existing `v0.15.2` `mmcss_gaming` snapshots remain 100% undo-compatible).
+  - `wu_driver_updates` (HKLM Policy, UAC, opt-in): sets `ExcludeWUDriversInQualityUpdate = 1` to stop Windows Update from silently overwriting tuned GPU, audio, or NIC drivers while keeping Windows security updates enabled.
+  - `keyboard_data_queue_size` (HKLM, UAC, reboot, core safety check): audits `kbdclass\Parameters\KeyboardDataQueueSize`, flags dangerously small values (`< 50`) that can drop rapid-trigger inputs on 4K/8K HE keyboards, and restores the safe Windows default (`100`).
+
+### Changed
+- **3 Hardware Audits Upgraded to 1-Click Reversible Fixes (UAC, Reboot, Full Snapshot Rollback):**
+  - `network_nic_power` (opt-in): disables active NIC EEE, Green Ethernet / GigaLite, and Power Saving registry properties (preserving exact `REG_SZ` vs `REG_DWORD` types and leaving `*InterruptModeration` informational) **without restarting your live network adapter**.
+  - `usb_power_management` (core check): clears flagged device-level USB suspend/power-off DWORDs (`EnhancedPowerManagementEnabled`, `SelectiveSuspendEnabled`, `AllowIdleIrpInD3`, `WDF\IdleInWorkingState`) on connected mice/dongles and USB Root Hubs.
+  - `usb_xhci_msi` (opt-in): enables `MSISupported = 1` strictly on PCI USB 3.x xHCI host controllers explicitly reporting `MSISupported = 0` (leaving unset/already-MSI controllers untouched).
+
 ---
 
 ## [0.15.2] - 2026-11-27

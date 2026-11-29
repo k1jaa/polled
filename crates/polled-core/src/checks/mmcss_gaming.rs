@@ -19,12 +19,15 @@ const SCHED_CATEGORY: &str = "Scheduling Category";
 const SFIO_PRIORITY: &str = "SFIO Priority";
 
 const TARGET_RESPONSIVENESS: u32 = 10;
-const TARGET_NET_THROTTLING_OFF: u32 = 0xFFFF_FFFF;
 const TARGET_GPU_PRIORITY: u32 = 8;
 const TARGET_PRIORITY: u32 = 6;
 
 /// Optional reversible tweak optimizing Windows Multimedia Class Scheduler Service (MMCSS)
-/// for low-latency gaming (`SystemResponsiveness=10`, `NetworkThrottlingIndex=Off`, Games `High`).
+/// for low-latency gaming (`SystemResponsiveness=10`, Games `GPU Priority=8`, `Priority=6`,
+/// `Scheduling Category=High`, `SFIO Priority=High`).
+///
+/// `NetworkThrottlingIndex` is now managed independently by `network_throttling`, while legacy
+/// pre-split snapshots (`skip_net_throttling_restore == false`) continue to undo it cleanly.
 pub struct MmcssGamingCheck;
 
 impl HealthCheck for MmcssGamingCheck {
@@ -54,25 +57,19 @@ impl HealthCheck for MmcssGamingCheck {
 
     fn scan(&self, env: &dyn SystemEnv) -> Result<CheckReport> {
         let resp = env.reg_get_dword(RegHive::Hklm, SYS_PROFILE_KEY, SYS_RESPONSIVENESS)?;
-        let net = env.reg_get_dword(RegHive::Hklm, SYS_PROFILE_KEY, NET_THROTTLING)?;
         let gpu = env.reg_get_dword(RegHive::Hklm, GAMES_TASK_KEY, GPU_PRIORITY)?;
         let prio = env.reg_get_dword(RegHive::Hklm, GAMES_TASK_KEY, PRIORITY)?;
         let sched = env.reg_get_string(RegHive::Hklm, GAMES_TASK_KEY, SCHED_CATEGORY)?;
 
         let applied = resp == Some(TARGET_RESPONSIVENESS)
-            && net == Some(TARGET_NET_THROTTLING_OFF)
             && gpu == Some(TARGET_GPU_PRIORITY)
             && prio == Some(TARGET_PRIORITY)
             && sched.as_deref() == Some("High");
 
-        let net_label = match net {
-            Some(0xFFFF_FFFF) => "Off".to_string(),
-            Some(v) => v.to_string(),
-            None => "default (10)".to_string(),
-        };
         let current_value = format!(
-            "Responsiveness {} · NetThrottle {net_label} · Games Prio {} / {}",
+            "Responsiveness {} · Games GPU {} · Prio {} / {}",
             resp.map_or_else(|| "default (20)".to_string(), |v| v.to_string()),
+            gpu.map_or_else(|| "default (8)".to_string(), |v| v.to_string()),
             prio.map_or_else(|| "default (2)".to_string(), |v| v.to_string()),
             sched.as_deref().unwrap_or("Medium")
         );
@@ -81,8 +78,8 @@ impl HealthCheck for MmcssGamingCheck {
             id: self.id().to_string(),
             name: self.name().to_string(),
             current_value,
-            recommended_value: "Responsiveness 10 · NetThrottle Off · Games High (6)".to_string(),
-            reason: "Lowers MMCSS background CPU reservation from 20% to the documented 10% floor, disables multimedia packet throttling, and elevates the Games task class. Optional tweak—fully reversible."
+            recommended_value: "Responsiveness 10 · Games GPU 8 · High (6)".to_string(),
+            reason: "Lowers MMCSS background CPU reservation from 20% to the documented 10% floor and elevates the Games task class (GPU Priority 8, Priority 6, High scheduling). Optional tweak—fully reversible."
                 .to_string(),
             severity: if applied { Severity::Ok } else { Severity::Info },
             can_fix: true,
@@ -101,11 +98,8 @@ impl HealthCheck for MmcssGamingCheck {
                 SYS_PROFILE_KEY,
                 SYS_RESPONSIVENESS,
             )?,
-            network_throttling_index: env.reg_get_dword(
-                RegHive::Hklm,
-                SYS_PROFILE_KEY,
-                NET_THROTTLING,
-            )?,
+            network_throttling_index: None,
+            skip_net_throttling_restore: true,
             gpu_priority: env.reg_get_dword(RegHive::Hklm, GAMES_TASK_KEY, GPU_PRIORITY)?,
             priority: env.reg_get_dword(RegHive::Hklm, GAMES_TASK_KEY, PRIORITY)?,
             scheduling_category: env.reg_get_string(
@@ -126,12 +120,6 @@ impl HealthCheck for MmcssGamingCheck {
         )?;
         env.reg_set_dword(
             RegHive::Hklm,
-            SYS_PROFILE_KEY,
-            NET_THROTTLING,
-            TARGET_NET_THROTTLING_OFF,
-        )?;
-        env.reg_set_dword(
-            RegHive::Hklm,
             GAMES_TASK_KEY,
             GPU_PRIORITY,
             TARGET_GPU_PRIORITY,
@@ -146,6 +134,7 @@ impl HealthCheck for MmcssGamingCheck {
         let SavedValue::MmcssGames {
             system_responsiveness,
             network_throttling_index,
+            skip_net_throttling_restore,
             gpu_priority,
             priority,
             scheduling_category,
@@ -164,12 +153,14 @@ impl HealthCheck for MmcssGamingCheck {
             SYS_RESPONSIVENESS,
             *system_responsiveness,
         )?;
-        restore_dword(
-            env,
-            SYS_PROFILE_KEY,
-            NET_THROTTLING,
-            *network_throttling_index,
-        )?;
+        if !skip_net_throttling_restore {
+            restore_dword(
+                env,
+                SYS_PROFILE_KEY,
+                NET_THROTTLING,
+                *network_throttling_index,
+            )?;
+        }
         restore_dword(env, GAMES_TASK_KEY, GPU_PRIORITY, *gpu_priority)?;
         restore_dword(env, GAMES_TASK_KEY, PRIORITY, *priority)?;
         restore_str(
@@ -207,6 +198,8 @@ mod tests {
         let env = MockEnv::new();
         env.reg_set_dword(RegHive::Hklm, SYS_PROFILE_KEY, SYS_RESPONSIVENESS, 20)
             .unwrap();
+        env.reg_set_dword(RegHive::Hklm, SYS_PROFILE_KEY, NET_THROTTLING, 0xFFFF_FFFF)
+            .unwrap();
         env.reg_set_string(RegHive::Hklm, GAMES_TASK_KEY, SCHED_CATEGORY, "Medium")
             .unwrap();
 
@@ -224,16 +217,45 @@ mod tests {
                 .unwrap(),
             Some(20)
         );
+        // Must NOT clobber NetworkThrottlingIndex (managed independently by `network_throttling`).
         assert_eq!(
             env.reg_get_dword(RegHive::Hklm, SYS_PROFILE_KEY, NET_THROTTLING)
                 .unwrap(),
-            None
+            Some(0xFFFF_FFFF)
         );
         assert_eq!(
             env.reg_get_string(RegHive::Hklm, GAMES_TASK_KEY, SCHED_CATEGORY)
                 .unwrap()
                 .as_deref(),
             Some("Medium")
+        );
+    }
+
+    #[test]
+    fn legacy_v015_snapshot_still_restores_network_throttling_index() {
+        let env = MockEnv::new();
+        env.reg_set_dword(RegHive::Hklm, SYS_PROFILE_KEY, NET_THROTTLING, 0xFFFF_FFFF)
+            .unwrap();
+
+        // Simulate a v0.15.2 baseline_snapshot.json entry without `skip_net_throttling_restore`.
+        let legacy_json = r#"{
+            "kind": "mmcss_games",
+            "value": {
+                "system_responsiveness": 20,
+                "network_throttling_index": 10,
+                "gpu_priority": 8,
+                "priority": 2,
+                "scheduling_category": "Medium",
+                "sfio_priority": "Normal"
+            }
+        }"#;
+        let saved: SavedValue = serde_json::from_str(legacy_json).unwrap();
+
+        MmcssGamingCheck.undo(&env, &saved).unwrap();
+        assert_eq!(
+            env.reg_get_dword(RegHive::Hklm, SYS_PROFILE_KEY, NET_THROTTLING)
+                .unwrap(),
+            Some(10)
         );
     }
 }

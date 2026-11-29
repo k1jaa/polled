@@ -191,6 +191,10 @@ pub struct UsbPowerDevice {
     pub kind: UsbPowerDeviceKind,
     pub power_saving_enabled: bool,
     pub detail: String,
+    /// Exact `(hklm_subkey, value_name)` DWORD flags currently non-zero on this device,
+    /// used for surgical, fully reversible power-saving fixes.
+    #[serde(default)]
+    pub active_reg_flags: Vec<(String, String)>,
 }
 
 /// PCI xHCI USB 3.x host controller interrupt delivery state (MSI vs legacy line IRQ).
@@ -199,6 +203,9 @@ pub struct UsbControllerInfo {
     pub name: String,
     /// `Some(true)` = MSI enabled (`MSISupported=1`), `Some(false)` = legacy IRQ, `None` = unset.
     pub msi_supported: Option<bool>,
+    /// HKLM relative subkey path to `MessageSignaledInterruptProperties` for safe reversible toggling.
+    #[serde(default)]
+    pub msi_reg_path: String,
 }
 
 /// Device category audited by the GPU & Audio PCI MSI check.
@@ -341,6 +348,14 @@ pub struct KeyboardRepeatParams {
     pub speed: u32,
 }
 
+/// Typed registry value for NIC Advanced driver properties (`REG_SZ` or `REG_DWORD`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", content = "data", rename_all = "snake_case")]
+pub enum NicRegValue {
+    String(String),
+    Dword(u32),
+}
+
 /// Read-only snapshot of an active Windows network adapter, gateway, DNS, and NIC latency flags.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NetworkAdapterInfo {
@@ -355,6 +370,13 @@ pub struct NetworkAdapterInfo {
     pub dns_servers: Vec<String>,
     pub latency_flags: Vec<String>,
     pub nagle_disabled: bool,
+    /// HKLM relative subkey path to the NIC driver class key (`...\Class\{4d36e972-...}\00xx`).
+    #[serde(default)]
+    pub driver_reg_path: String,
+    /// Active NIC power-saving registry values (`(value_name, current_value)`) eligible for
+    /// safe reboot-applied disabling without restarting the live adapter.
+    #[serde(default)]
+    pub power_flag_entries: Vec<(String, NicRegValue)>,
 }
 
 /// Single-hop ICMP ping latency, jitter, and packet-loss metrics.

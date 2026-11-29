@@ -27,7 +27,8 @@ use windows::Win32::Networking::WinSock::{AF_INET, SOCKADDR_IN};
 use crate::checks::Severity;
 use crate::error::{PolledError, Result};
 use crate::win::{
-    registry, NetworkAdapterInfo, NetworkAdapterKind, NetworkJitterBenchmark, PingHopStats, RegHive,
+    registry, NetworkAdapterInfo, NetworkAdapterKind, NetworkJitterBenchmark, NicRegValue,
+    PingHopStats, RegHive,
 };
 
 const NIC_CLASS_ROOT: &str =
@@ -76,6 +77,33 @@ fn is_virtual_adapter_desc(desc: &str, friendly: &str) -> bool {
         .any(|m| d.contains(m) || f.contains(m))
 }
 
+/// Returns `true` if a NIC Advanced driver registry value represents an enabled state.
+pub(crate) fn is_nic_flag_value_enabled(val: &str) -> bool {
+    let v = val.trim();
+    !v.is_empty() && v != "0" && !v.eq_ignore_ascii_case("disabled")
+}
+
+/// Returns `true` if `key` is a NIC power-saving / EEE / Green Ethernet driver property
+/// (as opposed to informational `*InterruptModeration`).
+pub(crate) fn is_nic_power_saving_key(key: &str) -> bool {
+    let k = key.to_ascii_lowercase();
+    matches!(
+        k.as_str(),
+        "*eee"
+            | "eee"
+            | "eeelinkadvertisement"
+            | "advancedeee"
+            | "enablegreenethernet"
+            | "gigalite"
+            | "powersavingmode"
+            | "autopowersavemodeenabled"
+            | "ultralowpowermode"
+            | "*selectivesuspend"
+            | "enablepme"
+            | "nicpowersaving"
+    )
+}
+
 /// Inspects a Windows NIC driver class key (`HKLM\...\Class\{4d36e972-...}\00xx`) for
 /// known power-saving or packet-coalescing settings that add network latency spikes.
 pub(crate) fn inspect_nic_latency_flags_from_values(values: &[(&str, &str)]) -> Vec<String> {
@@ -86,9 +114,7 @@ pub(crate) fn inspect_nic_latency_flags_from_values(values: &[(&str, &str)]) -> 
     let mut has_int_mod = false;
 
     for &(key, val) in values {
-        let v = val.trim();
-        let enabled = !v.is_empty() && v != "0" && !v.eq_ignore_ascii_case("disabled");
-        if !enabled {
+        if !is_nic_flag_value_enabled(val) {
             continue;
         }
         let k = key.to_ascii_lowercase();
@@ -124,9 +150,9 @@ pub(crate) fn inspect_nic_latency_flags_from_values(values: &[(&str, &str)]) -> 
     flags
 }
 
-fn read_nic_latency_flags(adapter_guid: &str) -> Vec<String> {
+fn read_nic_latency_info(adapter_guid: &str) -> (Vec<String>, String, Vec<(String, NicRegValue)>) {
     let Ok(subkeys) = registry::list_subkeys(RegHive::Hklm, NIC_CLASS_ROOT) else {
-        return Vec::new();
+        return (Vec::new(), String::new(), Vec::new());
     };
     const CANDIDATE_KEYS: &[&str] = &[
         "*EEE",
@@ -140,6 +166,7 @@ fn read_nic_latency_flags(adapter_guid: &str) -> Vec<String> {
         "UltraLowPowerMode",
         "*SelectiveSuspend",
         "EnablePME",
+        "NicPowerSaving",
         "*InterruptModeration",
     ];
     for sub in subkeys {
@@ -156,17 +183,25 @@ fn read_nic_latency_flags(adapter_guid: &str) -> Vec<String> {
         }
 
         let mut owned: Vec<(&'static str, String)> = Vec::new();
+        let mut power_entries: Vec<(String, NicRegValue)> = Vec::new();
         for &val_name in CANDIDATE_KEYS {
             if let Ok(Some(s)) = registry::get_string(RegHive::Hklm, &path, val_name) {
+                if is_nic_power_saving_key(val_name) && is_nic_flag_value_enabled(&s) {
+                    power_entries.push((val_name.to_string(), NicRegValue::String(s.clone())));
+                }
                 owned.push((val_name, s));
             } else if let Ok(Some(d)) = registry::get_dword(RegHive::Hklm, &path, val_name) {
+                if is_nic_power_saving_key(val_name) && d != 0 {
+                    power_entries.push((val_name.to_string(), NicRegValue::Dword(d)));
+                }
                 owned.push((val_name, d.to_string()));
             }
         }
         let borrowed: Vec<(&str, &str)> = owned.iter().map(|(k, v)| (*k, v.as_str())).collect();
-        return inspect_nic_latency_flags_from_values(&borrowed);
+        let flags = inspect_nic_latency_flags_from_values(&borrowed);
+        return (flags, path, power_entries);
     }
-    Vec::new()
+    (Vec::new(), String::new(), Vec::new())
 }
 
 fn read_nagle_disabled(adapter_guid: &str) -> bool {
@@ -336,10 +371,10 @@ pub fn list_network_adapters() -> Result<Vec<NetworkAdapterInfo>> {
             adapter.TransmitLinkSpeed / 1_000_000
         };
 
-        let latency_flags = if !is_virtual {
-            read_nic_latency_flags(&adapter_guid)
+        let (latency_flags, driver_reg_path, power_flag_entries) = if !is_virtual {
+            read_nic_latency_info(&adapter_guid)
         } else {
-            Vec::new()
+            (Vec::new(), String::new(), Vec::new())
         };
         let nagle_disabled = read_nagle_disabled(&adapter_guid);
 
@@ -356,6 +391,8 @@ pub fn list_network_adapters() -> Result<Vec<NetworkAdapterInfo>> {
                 dns_servers,
                 latency_flags,
                 nagle_disabled,
+                driver_reg_path,
+                power_flag_entries,
             },
             metric: adapter.Ipv4Metric,
             is_virtual,

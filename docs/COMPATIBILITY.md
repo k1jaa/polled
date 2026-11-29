@@ -9,7 +9,7 @@
 
 | OS | Status | Notes |
 | --- | --- | --- |
-| **Windows 11 (22H2 / 23H2 / 24H2+)** | Supported (Primary) | All 41 health checks (including 13 opt-in reversible tweaks), Bench (up to 8,000 Hz, scroll wheel encoder tester, passive match watchdog, WASAPI audio & dual-hop ICMP ping benchmarks), Per-Game Profiles (mouse, Wooting keyboard, temporary display mode, power & audio), and optional click-through Win32 OSD switch pill supported. |
+| **Windows 11 (22H2 / 23H2 / 24H2+)** | Supported (Primary) | All 46 health checks (including 19 opt-in reversible tweaks), Bench (up to 8,000 Hz, scroll wheel encoder tester, passive match watchdog, WASAPI audio & dual-hop ICMP ping benchmarks), Per-Game Profiles (mouse, Wooting keyboard, temporary display mode, power & audio), and optional click-through Win32 OSD switch pill supported. |
 | **Windows 10 (1903+)** | Supported | `windowed_optimizations` and `global_timer_requests` are Windows 11-specific features and are safe to leave untouched on Windows 10. |
 | **Windows 7 / 8 / 8.1** | Unsupported | Not tested; Win32 / power / Raw Input behavior is unsupported. |
 | **Linux / macOS** | Unsupported | Polled targets Windows APIs directly. |

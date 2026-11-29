@@ -11,7 +11,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{PolledError, Result};
-use crate::win::{AccessibilityKind, KeyboardRepeatParams, MouseAccelParams, RegHive};
+use crate::win::{AccessibilityKind, KeyboardRepeatParams, MouseAccelParams, NicRegValue, RegHive};
 
 pub const SNAPSHOT_SCHEMA_VERSION: u32 = 1;
 
@@ -51,7 +51,12 @@ pub enum SavedValue {
     },
     MmcssGames {
         system_responsiveness: Option<u32>,
+        #[serde(default)]
         network_throttling_index: Option<u32>,
+        /// `false` for legacy snapshots created prior to splitting `network_throttling` into its
+        /// own tweak (so old snapshots still undo `NetworkThrottlingIndex`), `true` for new ones.
+        #[serde(default)]
+        skip_net_throttling_restore: bool,
         gpu_priority: Option<u32>,
         priority: Option<u32>,
         scheduling_category: Option<String>,
@@ -79,9 +84,23 @@ pub enum SavedValue {
         tcp_ack_frequency: Option<u32>,
         tcp_no_delay: Option<u32>,
     },
-    /// Original `MSISupported` values for PCI GPU & Audio controllers modified by `pci_gpu_audio_msi`.
+    /// Original `MSISupported` values for PCI GPU, Audio, or USB xHCI controllers.
     PciMsiMode {
         entries: Vec<(String, Option<u32>)>,
+    },
+    /// Original HKLM DWORD power-saving flags on USB mice/dongles and USB Root Hubs.
+    UsbPowerFlags {
+        entries: Vec<(String, String, Option<u32>)>,
+    },
+    /// Original HKLM driver class property values (EEE / Green Ethernet / Power Saving) on a NIC.
+    NicPowerFlags {
+        reg_subkey: String,
+        entries: Vec<(String, Option<NicRegValue>)>,
+    },
+    /// Original `MinAnimate` and `MenuShowDelay` desktop animation settings under HKCU.
+    DesktopAnimations {
+        min_animate: Option<String>,
+        menu_show_delay: Option<String>,
     },
 }
 

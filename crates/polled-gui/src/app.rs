@@ -3795,7 +3795,9 @@ fn render_check_row(
     let is_custom = check.id.starts_with("custom_");
     let show_fix = check.can_fix
         && (check.severity >= Severity::Warn
-            || ((check.is_optional_tweak || check.id == "power_plan")
+            || ((check.is_optional_tweak
+                || check.id == "power_plan"
+                || check.id == "usb_power_management")
                 && check.severity == Severity::Info));
 
     let inner_w = (outer_w - 28.0).max(160.0);

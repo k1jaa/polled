@@ -96,6 +96,7 @@ pub fn list_usb_controllers() -> Result<Vec<UsbControllerInfo>> {
             controllers.push(UsbControllerInfo {
                 name,
                 msi_supported,
+                msi_reg_path: msi_path,
             });
         }
     }

@@ -543,6 +543,7 @@ pub fn build_diagnostic_advice(
             "power_plan",
             "cpu_processor_state",
             "mouse_data_queue_size",
+            "keyboard_data_queue_size",
             "vendor_software",
             "audio_enhancements",
             "audio_format",
@@ -582,7 +583,7 @@ pub fn build_diagnostic_advice(
                 category: "Health Check".to_string(),
                 title: "Review report-only latency warnings in Health Check".to_string(),
                 detail: format!(
-                    "Detected: {}. Closing heavy background vendor suites (G HUB, Synapse, iCUE) after saving to onboard memory or disabling USB device power saving in Device Manager can reduce polling spikes.",
+                    "Detected: {}. Closing heavy background vendor suites (G HUB, Synapse, iCUE) after saving to onboard memory or switching from Wi-Fi / disabling audio APO enhancements can reduce latency spikes.",
                     manual_names.join(", ")
                 ),
                 action_target: Some("health_check".to_string()),

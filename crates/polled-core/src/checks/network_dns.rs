@@ -130,6 +130,8 @@ mod tests {
             dns_servers: dns.into_iter().map(str::to_string).collect(),
             latency_flags: Vec::new(),
             nagle_disabled: false,
+            driver_reg_path: String::new(),
+            power_flag_entries: Vec::new(),
         }
     }
 

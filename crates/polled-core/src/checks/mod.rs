@@ -7,17 +7,20 @@ pub mod accessibility_shortcuts;
 pub mod audio_comms_ducking;
 pub mod audio_enhancements;
 pub mod audio_format;
+pub mod background_apps;
 pub mod cpu_core_parking;
 pub mod cpu_throttle;
 pub mod cursor_sanity;
 pub mod custom_tweaks;
 pub mod delivery_optimization;
+pub mod desktop_animations;
 pub mod enhance_pointer_precision;
 pub mod fast_startup;
 pub mod game_bar_capture;
 pub mod game_mode;
 pub mod global_timer_requests;
 pub mod hags;
+pub mod keyboard_queue_size;
 pub mod keyboard_repeat;
 pub mod mmcss_gaming;
 pub mod monitor_refresh;
@@ -27,6 +30,7 @@ pub mod network_connection;
 pub mod network_dns;
 pub mod network_nagle;
 pub mod network_nic_power;
+pub mod network_throttling;
 pub mod pci_gpu_audio_msi;
 pub mod pcie_aspm;
 pub mod pointer_speed;
@@ -45,6 +49,7 @@ pub mod usb_topology;
 pub mod vbs_memory_integrity;
 pub mod vendor_software;
 pub mod windowed_optimizations;
+pub mod wu_driver_updates;
 
 use serde::{Deserialize, Serialize};
 
@@ -154,15 +159,16 @@ pub trait HealthCheck: Send + Sync {
     }
 }
 
-/// Returns all 41 registered built-in input, audio, network & OS health checks and optional tweaks in display order.
+/// Returns all 46 registered built-in input, audio, network & OS health checks and optional tweaks in display order.
 pub fn default_checks() -> Vec<Box<dyn HealthCheck>> {
     vec![
-        // --- Core Mouse & Cursor Input ---
+        // --- Core Mouse, Keyboard & Cursor Input ---
         Box::new(enhance_pointer_precision::EnhancePointerPrecisionCheck),
         Box::new(pointer_speed::PointerSpeedCheck),
         Box::new(accel_curves::AccelCurvesCheck),
         Box::new(cursor_sanity::CursorSanityCheck),
         Box::new(mouse_queue_size::MouseDataQueueSizeCheck),
+        Box::new(keyboard_queue_size::KeyboardDataQueueSizeCheck),
         // --- USB, PCIe & Power Delivery ---
         Box::new(usb_selective_suspend::UsbSelectiveSuspendCheck),
         Box::new(usb_power_management::UsbPowerManagementCheck),
@@ -187,14 +193,18 @@ pub fn default_checks() -> Vec<Box<dyn HealthCheck>> {
         Box::new(game_mode::GameModeCheck),
         Box::new(game_bar_capture::GameBarCaptureCheck),
         Box::new(vbs_memory_integrity::VbsMemoryIntegrityCheck),
-        // --- Optional Reversible Low-Latency Tweaks (Opt-In, 12 Total) ---
+        // --- Optional Reversible Low-Latency Tweaks (Opt-In, 19 Total Incl. Hardware/NIC MSI & Power) ---
         Box::new(keyboard_repeat::KeyboardRepeatCheck),
         Box::new(transparency_effects::TransparencyEffectsCheck),
+        Box::new(desktop_animations::DesktopAnimationsCheck),
+        Box::new(background_apps::BackgroundAppsCheck),
         Box::new(cpu_core_parking::CpuCoreParkingCheck),
         Box::new(power_throttling::PowerThrottlingCheck),
         Box::new(fast_startup::FastStartupCheck),
         Box::new(delivery_optimization::DeliveryOptimizationCheck),
+        Box::new(wu_driver_updates::WuDriverUpdatesCheck),
         Box::new(network_nagle::NetworkNagleCheck),
+        Box::new(network_throttling::NetworkThrottlingCheck),
         Box::new(hags::HagsCheck),
         Box::new(mpo_toggle::MpoToggleCheck),
         Box::new(mmcss_gaming::MmcssGamingCheck),

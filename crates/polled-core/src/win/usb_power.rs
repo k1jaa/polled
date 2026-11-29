@@ -58,6 +58,7 @@ pub fn list_usb_power_devices() -> Result<Vec<UsbPowerDevice>> {
         let mut any_enabled = false;
         let mut any_explicit_disabled = false;
         let mut flags_found = Vec::new();
+        let mut active_reg_flags: Vec<(String, String)> = Vec::new();
 
         for inst in &instances {
             let dp = format!(r"{key_prefix}\{inst}\Device Parameters");
@@ -67,6 +68,8 @@ pub fn list_usb_power_devices() -> Result<Vec<UsbPowerDevice>> {
                 if v != 0 {
                     any_enabled = true;
                     flags_found.push("EnhancedPowerManagementEnabled=1");
+                    active_reg_flags
+                        .push((dp.clone(), "EnhancedPowerManagementEnabled".to_string()));
                 } else {
                     any_explicit_disabled = true;
                 }
@@ -76,6 +79,7 @@ pub fn list_usb_power_devices() -> Result<Vec<UsbPowerDevice>> {
                 if v != 0 {
                     any_enabled = true;
                     flags_found.push("SelectiveSuspendEnabled=1");
+                    active_reg_flags.push((dp.clone(), "SelectiveSuspendEnabled".to_string()));
                 } else {
                     any_explicit_disabled = true;
                 }
@@ -84,6 +88,7 @@ pub fn list_usb_power_devices() -> Result<Vec<UsbPowerDevice>> {
                 if v != 0 {
                     any_enabled = true;
                     flags_found.push("AllowIdleIrpInD3=1");
+                    active_reg_flags.push((dp.clone(), "AllowIdleIrpInD3".to_string()));
                 } else {
                     any_explicit_disabled = true;
                 }
@@ -92,6 +97,8 @@ pub fn list_usb_power_devices() -> Result<Vec<UsbPowerDevice>> {
 
         flags_found.sort_unstable();
         flags_found.dedup();
+        active_reg_flags.sort();
+        active_reg_flags.dedup();
 
         let detail = if any_enabled {
             format!("Power saving enabled ({})", flags_found.join(", "))
@@ -106,6 +113,7 @@ pub fn list_usb_power_devices() -> Result<Vec<UsbPowerDevice>> {
             kind: UsbPowerDeviceKind::MouseOrDongle,
             power_saving_enabled: any_enabled,
             detail,
+            active_reg_flags,
         });
     }
 
@@ -131,12 +139,21 @@ pub fn list_usb_power_devices() -> Result<Vec<UsbPowerDevice>> {
                 .ok()
                 .flatten();
 
-            let enabled = epm == Some(1) || idle == Some(1);
+            let mut active_reg_flags = Vec::new();
+            if epm.is_some_and(|v| v != 0) {
+                active_reg_flags.push((dp.clone(), "EnhancedPowerManagementEnabled".to_string()));
+            }
+            if idle.is_some_and(|v| v != 0) {
+                active_reg_flags.push((wdf.clone(), "IdleInWorkingState".to_string()));
+            }
+
+            let enabled = !active_reg_flags.is_empty();
             let detail = match (epm, idle) {
                 (Some(0), Some(0)) | (Some(0), None) | (None, Some(0)) => {
                     "Hub power-off disabled".to_string()
                 }
-                (Some(1), _) | (_, Some(1)) => "Windows allowed to power off hub".to_string(),
+                (Some(v), _) if v != 0 => "Windows allowed to power off hub".to_string(),
+                (_, Some(v)) if v != 0 => "Windows allowed to power off hub".to_string(),
                 _ => "Windows default".to_string(),
             };
 
@@ -145,6 +162,7 @@ pub fn list_usb_power_devices() -> Result<Vec<UsbPowerDevice>> {
                 kind: UsbPowerDeviceKind::RootHub,
                 power_saving_enabled: enabled,
                 detail,
+                active_reg_flags,
             });
         }
     }
