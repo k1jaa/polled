@@ -18,6 +18,10 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+---
+
+## [0.16.1] - 2027-01-01
+
 ### Added
 - **ATK / VXE Native (`VID 0x373B`) Bitmouse V2 (`0xFF05`) & V1 (`0xFF02`) Mouse Backend (`devices/atk.rs`):**
   - Added read-back-verified support (`SupportTier::ImplementedFromDocs`, confirm-gated, zero destructive opcodes) for **ATK Phantom Ultimate** (`373b:12f5` 8K wireless dongle-M1 & wired `12ce`/`1312`/`137e`, PAW3955Master up to `50,000 DPI` and `8,000 Hz`) and the broader **ATK / VXE `0x373B` lineup** across both **Bitmouse V2** (`0xFF05:0x0001`, 64-byte Report `0x08`, `0x72` marker — ATK ZERO / ZERO+, A9 Ultimate 3.0 / Plus / Pro Max / Mini+, Ghost Ultimate, F1 V3 Ultimate+, X1 Ultimate 2.0+, VXE R1/R2/V3 NK & 1K/8K receivers) and **ATK V1** (`0xFF02:0x0002`, 17-byte Report `0x08`, `0x55` checksum — ATK A9/F1/X1/Z1/U2, MAD R, VXE R1/SE/SE+), implemented from `OpenMouse-Project/mouse-protocol` (AGPL-3.0) and `NasirA1991/atk-control` (MIT).
